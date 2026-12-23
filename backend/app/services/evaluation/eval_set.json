@@ -4,28 +4,40 @@
     "category": "table_number",
     "question": "What was Apple's net income for the first nine months ended June 28, 2025?",
     "ground_truth": "Apple reported net income of $84,544 million for the first nine months ended June 28, 2025.",
-    "source": "apple.pdf p.1 (statements of operations)"
+    "source": "apple.pdf p.1 (statements of operations)",
+    "evidence": [
+      "84,544"
+    ]
   },
   {
     "id": "apple-02",
     "category": "table_number",
     "question": "What was Apple's net income for the first nine months ended on June 29, 2024?",
     "ground_truth": "Apple's net income for the first nine months ended on June 29, 2024, totaled $79,000 million",
-    "source": "apple.pdf p.1 (statements of operations)"
+    "source": "apple.pdf p.1 (statements of operations)",
+    "evidence": [
+      "79,000"
+    ]
   },
   {
     "id": "vw-01",
     "category": "fact_lookup",
     "question": "Wie vielle Modelle umfasst das Hybridangebot der Cayenne-Reihe von Porsche?",
     "ground_truth": "Das Hybridangebot der Cayenne-Reihe von Porsche umfasst insgesamt drei Modelle",
-    "source": "volkswagen.pdf Seite 4"
+    "source": "volkswagen.pdf Seite 4",
+    "evidence": [
+      "drei Modelle"
+    ]
   },
   {
     "id": "uber-01",
     "category": "table_number",
     "question": "What was the basic net loss per share attributable to Uber Technologies, Inc. in the first quarter of 2024?",
     "ground_truth": "The basic net loss per share attributable to Uber Technologies, Inc. in the first quarter of 2024 was $0.31",
-    "source": "uber.pdf p.9 (statements of operations)"
+    "source": "uber.pdf p.9 (statements of operations)",
+    "evidence": [
+      "(0.31)"
+    ]
   },
   {
     "id": "apple-03",
@@ -39,21 +51,30 @@
     "category": "table_number",
     "question": "What is Ubers free Cash flow for 2024?",
     "ground_truth": "The document only covers the first quarter of 2024. Uber's free cash flow for Q1 2024 was $1,359 million (about $1.4 billion); full-year 2024 free cash flow is not reported. Trailing-twelve-month free cash flow was $4.2 billion.",
-    "source": "uber.pdf p.1, p.14 (free cash flow reconciliation)"
+    "source": "uber.pdf p.1, p.14 (free cash flow reconciliation)",
+    "evidence": [
+      "1,359"
+    ]
   },
   {
     "id": "uber-03",
     "category": "table_number",
     "question": "What is Ubers revenue for delivery in Q1 2023?",
     "ground_truth": "The revenue for Uber's delivery segment in Q1 2023 was $3,093 million (or $3.093 billion)",
-    "source": "uber.pdf p.2 (revenue table)"
+    "source": "uber.pdf p.2 (revenue table)",
+    "evidence": [
+      "3,093"
+    ]
   },
   {
     "id": "uber-04",
     "category": "fact_lookup",
     "question": "How many new markets in Video advertising did Uber enter?",
     "ground_truth": "Uber expanded video Journey Ads to new markets including Australia, Brazil and Chile; the document names these three but does not give an exact count of new markets. The ad format is now available in 12 countries.",
-    "source": "uber.pdf p.4"
+    "source": "uber.pdf p.4",
+    "evidence": [
+      "Journey Ads"
+    ]
   },
   {
     "id": "offtopic-01",
@@ -81,49 +102,70 @@
     "category": "table_number",
     "question": "What were Apple's Services net sales for the three months ended June 28, 2025?",
     "ground_truth": "Apple's Services net sales for the three months ended June 28, 2025 were $27,423 million.",
-    "source": "apple.pdf p.1, p.15"
+    "source": "apple.pdf p.1, p.15",
+    "evidence": [
+      "27,423"
+    ]
   },
   {
     "id": "apple-06",
     "category": "period_comparison",
     "question": "How did Apple's Greater China net sales for the first nine months of fiscal 2025 compare with the same period in 2024?",
     "ground_truth": "Greater China net sales were $49,884 million for the first nine months of 2025 versus $51,919 million in 2024, a 4% decrease, due to lower iPhone net sales partially offset by higher Mac net sales.",
-    "source": "apple.pdf p.14 (segment operating performance)"
+    "source": "apple.pdf p.14 (segment operating performance)",
+    "evidence": [
+      "49,884"
+    ]
   },
   {
     "id": "apple-07",
     "category": "period_comparison",
     "question": "How did Apple's iPad net sales in the June 2025 quarter compare with the June 2024 quarter?",
     "ground_truth": "iPad net sales were $6,581 million in the three months ended June 28, 2025 versus $7,162 million a year earlier, an 8% decrease, due to lower net sales of iPad Pro, partially offset by higher net sales of all other iPad models.",
-    "source": "apple.pdf p.15"
+    "source": "apple.pdf p.15",
+    "evidence": [
+      "6,581"
+    ]
   },
   {
     "id": "apple-08",
     "category": "period_comparison",
     "question": "What was Apple's total gross margin percentage for the first nine months of 2025, and how does it compare with 2024?",
     "ground_truth": "Apple's total gross margin percentage was 46.8% for the first nine months of 2025, up from 46.2% in the same period of 2024.",
-    "source": "apple.pdf p.16 (gross margin table)"
+    "source": "apple.pdf p.16 (gross margin table)",
+    "evidence": [
+      "46.8%"
+    ]
   },
   {
     "id": "apple-09",
     "category": "fact_lookup",
     "question": "How many shares did Apple repurchase during the first nine months of fiscal 2025, and for how much?",
     "ground_truth": "During the nine months ended June 28, 2025, Apple repurchased 312 million shares of its common stock for $69.3 billion.",
-    "source": "apple.pdf p.10"
+    "source": "apple.pdf p.10",
+    "evidence": [
+      "312 million shares"
+    ]
   },
   {
     "id": "apple-10",
     "category": "fact_lookup",
     "question": "What was Apple's quarterly cash dividend per share as of June 28, 2025?",
     "ground_truth": "As of June 28, 2025, Apple's quarterly cash dividend was $0.26 per share.",
-    "source": "apple.pdf p.18 (capital return program)"
+    "source": "apple.pdf p.18 (capital return program)",
+    "evidence": [
+      "0.26 per share"
+    ]
   },
   {
     "id": "apple-11",
     "category": "fact_lookup",
     "question": "How much did Apple release from escrow to Ireland in connection with the State Aid Decision?",
     "ground_truth": "During the first nine months of 2025, Apple released €14.2 billion ($15.4 billion) from escrow to Ireland, which fully settled the State Aid Decision obligation.",
-    "source": "apple.pdf p.18"
+    "source": "apple.pdf p.18",
+    "evidence": [
+      "14.2 billion"
+    ]
   },
   {
     "id": "noanswer-03",
@@ -137,28 +179,40 @@
     "category": "table_number",
     "question": "What were Uber's total Gross Bookings in Q1 2024, and how were they split between Mobility, Delivery and Freight?",
     "ground_truth": "Uber's Gross Bookings in Q1 2024 were $37,651 million: Mobility $18,670 million, Delivery $17,699 million and Freight $1,282 million.",
-    "source": "uber.pdf p.2 (gross bookings table)"
+    "source": "uber.pdf p.2 (gross bookings table)",
+    "evidence": [
+      "37,651"
+    ]
   },
   {
     "id": "uber-06",
     "category": "period_comparison",
     "question": "How did Uber's Adjusted EBITDA in Q1 2024 compare with Q1 2023?",
     "ground_truth": "Uber's Adjusted EBITDA was $1,382 million in Q1 2024 versus $761 million in Q1 2023, an increase of 82%.",
-    "source": "uber.pdf p.2, p.3"
+    "source": "uber.pdf p.2, p.3",
+    "evidence": [
+      "1,382"
+    ]
   },
   {
     "id": "uber-07",
     "category": "fact_lookup",
     "question": "What Gross Bookings outlook did Uber give for Q2 2024?",
     "ground_truth": "Uber anticipated Q2 2024 Gross Bookings of $38.75 billion to $40.25 billion, representing 18% to 23% year-over-year growth on a constant currency basis.",
-    "source": "uber.pdf p.1"
+    "source": "uber.pdf p.1",
+    "evidence": [
+      "38.75 billion"
+    ]
   },
   {
     "id": "uber-08",
     "category": "table_number",
     "question": "How large was Uber's unrealized loss on its Aurora investment in Q1 2024?",
     "ground_truth": "Uber recorded a $505 million unrealized loss on its Aurora investment in the three months ended March 31, 2024.",
-    "source": "uber.pdf p.11 (other income (expense), net)"
+    "source": "uber.pdf p.11 (other income (expense), net)",
+    "evidence": [
+      "$505 million"
+    ]
   },
   {
     "id": "noanswer-04",
@@ -172,28 +226,42 @@
     "category": "table_number",
     "question": "Wie hoch war das Ergebnis nach Steuern des Volkswagen Konzerns in den ersten neun Monaten 2023?",
     "ground_truth": "Das Ergebnis nach Steuern des Volkswagen Konzerns betrug in den ersten neun Monaten 2023 12.868 Mio. € (Vorjahr: 12.789 Mio. €, +0,6 %).",
-    "source": "volkswagen.pdf Seite 7 (Wesentliche Zahlen)"
+    "source": "volkswagen.pdf Seite 7 (Wesentliche Zahlen)",
+    "evidence": [
+      "12.868"
+    ]
   },
   {
     "id": "vw-03",
     "category": "period_comparison",
     "question": "How did Volkswagen's battery-electric vehicle (BEV) deliveries in the first nine months of 2023 compare with the prior year?",
     "ground_truth": "Volkswagen's BEV deliveries rose 45% year over year to 531,500 vehicles in the first nine months of 2023, raising the BEV share of total deliveries to 7.9%.",
-    "source": "volkswagen.pdf Seite 1, 3"
+    "source": "volkswagen.pdf Seite 1, 3",
+    "evidence": [
+      "531.500"
+    ]
   },
   {
     "id": "vw-04",
     "category": "period_comparison",
     "question": "How did Volkswagen Group's operating result for the first nine months of 2023 compare with 2022?",
     "ground_truth": "Volkswagen Group's operating result fell to €16.2 billion (€16,241 million) in the first nine months of 2023, down about 7% from €17.4 billion (€17,439 million) before special items in 2022, mainly due to negative valuation effects of -€2.5 billion from commodity hedges. Adjusted for these effects it rose to €18.7 billion.",
-    "source": "volkswagen.pdf Seite 1, 2, 7"
+    "source": "volkswagen.pdf Seite 1, 2, 7",
+    "evidence": [
+      "16.241",
+      "16,2 Milliarden"
+    ]
   },
   {
     "id": "vw-05",
     "category": "fact_lookup",
     "question": "What was the net liquidity of Volkswagen's Automotive Division at the end of September 2023?",
     "ground_truth": "Net liquidity in Volkswagen's Automotive Division was €36.7 billion (€36,712 million) as of September 30, 2023.",
-    "source": "volkswagen.pdf Seite 1, 7"
+    "source": "volkswagen.pdf Seite 1, 7",
+    "evidence": [
+      "36.712",
+      "36,7 Milliarden"
+    ]
   },
   {
     "id": "noanswer-05",
@@ -208,5 +276,155 @@
     "question": "Who won the 2022 FIFA World Cup?",
     "ground_truth": "I'm sorry, but I don't have enough information to answer that",
     "source": null
+  },
+  {
+    "id": "apple-12",
+    "category": "exact_term",
+    "question": "What were Apple's vendor non-trade receivables as of June 28, 2025?",
+    "ground_truth": "Apple's vendor non-trade receivables were $19,278 million as of June 28, 2025, down from $32,833 million as of September 28, 2024.",
+    "source": "apple.pdf p.3 (balance sheet)",
+    "evidence": [
+      "19,278"
+    ]
+  },
+  {
+    "id": "apple-13",
+    "category": "exact_term",
+    "question": "What was the notional amount of Apple's interest rate contracts designated as accounting hedges as of June 28, 2025?",
+    "ground_truth": "As of June 28, 2025, Apple's interest rate contracts designated as accounting hedges had a notional amount of $12,875 million, compared with $14,575 million as of September 28, 2024.",
+    "source": "apple.pdf p.9 (Note 4, derivative instruments)",
+    "evidence": [
+      "12,875"
+    ]
+  },
+  {
+    "id": "apple-14",
+    "category": "exact_term",
+    "question": "How much did Apple spend on purchases of marketable securities in the first nine months of fiscal 2025?",
+    "ground_truth": "Apple's purchases of marketable securities were $17,591 million in the first nine months of fiscal 2025, compared with $38,074 million in the same period of 2024.",
+    "source": "apple.pdf p.5 (statements of cash flows)",
+    "evidence": [
+      "17,591"
+    ]
+  },
+  {
+    "id": "apple-15",
+    "category": "exact_term",
+    "question": "How much unrecognized compensation cost related to outstanding RSUs did Apple have as of June 28, 2025, and over what period will it be recognized?",
+    "ground_truth": "As of June 28, 2025, Apple's total unrecognized compensation cost related to outstanding RSUs was $23.7 billion, which it expects to recognize over a weighted-average period of 2.6 years.",
+    "source": "apple.pdf p.11 (Note 8, share-based compensation)",
+    "evidence": [
+      "23.7 billion"
+    ]
+  },
+  {
+    "id": "apple-16",
+    "category": "exact_term",
+    "question": "Over what maximum length of time is Apple hedging its exposure to the variability in future cash flows for term debt-related foreign currency transactions?",
+    "ground_truth": "As of June 28, 2025, the maximum length of time over which Apple is hedging its exposure to the variability in future cash flows for term debt-related foreign currency transactions is 17 years.",
+    "source": "apple.pdf p.8 (Note 4, foreign exchange rate risk)",
+    "evidence": [
+      "17 years"
+    ]
+  },
+  {
+    "id": "uber-09",
+    "category": "exact_term",
+    "question": "What did Uber launch in partnership with Nuna?",
+    "ground_truth": "Uber launched Uber Car Seat in partnership with car seat maker Nuna. The product removes the need for parents and caregivers to bring their own car seat and is available in Los Angeles and New York City.",
+    "source": "uber.pdf p.5 (Mobility highlights)",
+    "evidence": [
+      "Nuna"
+    ]
+  },
+  {
+    "id": "uber-10",
+    "category": "exact_term",
+    "question": "What does Uber's partnership with Revel offer drivers?",
+    "ground_truth": "Uber's multi-year strategic partnership with Revel gives New York City drivers on Uber exclusive charging discounts and access to up to 250 fast charging stations.",
+    "source": "uber.pdf p.5 (EV updates)",
+    "evidence": [
+      "Revel"
+    ]
+  },
+  {
+    "id": "uber-11",
+    "category": "exact_term",
+    "question": "What did Uber do with HKTaxi?",
+    "ground_truth": "Uber integrated HKTaxi onto the Uber app, bringing the majority of Hong Kong's taxi supply onto Uber.",
+    "source": "uber.pdf p.5 (Taxis)",
+    "evidence": [
+      "HKTaxi"
+    ]
+  },
+  {
+    "id": "uber-12",
+    "category": "exact_term",
+    "question": "What is Powerloop, and what did Uber Freight announce about it?",
+    "ground_truth": "Powerloop is Uber Freight's drop-and-hook capacity solution. Uber announced its national expansion, alongside an expanded dedicated fleet offering, AI-powered bundling capabilities and telematics-enhanced smart trailers.",
+    "source": "uber.pdf p.6 (Freight highlights)",
+    "evidence": [
+      "Powerloop"
+    ]
+  },
+  {
+    "id": "uber-13",
+    "category": "exact_term",
+    "question": "What were Uber's long-term insurance reserves as of March 31, 2024?",
+    "ground_truth": "Uber's long-term insurance reserves were $5,346 million as of March 31, 2024, up from $4,722 million as of December 31, 2023.",
+    "source": "uber.pdf p.8 (balance sheet)",
+    "evidence": [
+      "5,346"
+    ]
+  },
+  {
+    "id": "vw-06",
+    "category": "exact_term",
+    "question": "What is IONWAY, and where will it build its cathode material factory?",
+    "ground_truth": "IONWAY is a joint venture between Volkswagen's battery maker PowerCo and the Belgian materials technology group Umicore. It will build its cathode material factory in Nysa, Poland, and by the end of the decade aims to produce cathode and precursor material for 160 gigawatt hours of cell capacity per year, enough for about 2.2 million fully electric vehicles.",
+    "source": "volkswagen.pdf Seite 3",
+    "evidence": [
+      "IONWAY"
+    ]
+  },
+  {
+    "id": "vw-07",
+    "category": "exact_term",
+    "question": "Welches Volumen hatten die Green Hybrid Bonds, die die Volkswagen Group im dritten Quartal 2023 emittiert hat?",
+    "ground_truth": "Die Volkswagen Group hat im dritten Quartal 2023 erstmals Green Hybrid Bonds mit einem Volumen von 1,75 Milliarden Euro emittiert.",
+    "source": "volkswagen.pdf Seite 4",
+    "evidence": [
+      "1,75 Milliarden"
+    ]
+  },
+  {
+    "id": "vw-08",
+    "category": "exact_term",
+    "question": "How much negative operating cash flow did CARIAD have in the first nine months of 2023, and what partly offset it?",
+    "ground_truth": "CARIAD had a negative operating cash flow of about 2.5 billion euros, partly offset by an intra-group tax refund of 1 billion euros.",
+    "source": "volkswagen.pdf Seite 6",
+    "evidence": [
+      "Steuerrückerstattung"
+    ]
+  },
+  {
+    "id": "vw-09",
+    "category": "exact_term",
+    "question": "Which Volkswagen car was named German Car of the Year 2024?",
+    "ground_truth": "The fully electric Volkswagen ID.7 was named German Car of the Year 2024 by a jury of German and international motoring journalists.",
+    "source": "volkswagen.pdf Seite 3",
+    "evidence": [
+      "German Car of the Year 2024"
+    ]
+  },
+  {
+    "id": "vw-10",
+    "category": "exact_term",
+    "question": "Wie hoch waren die gesamten Forschungs- und Entwicklungskosten im Konzernbereich Automobile in den ersten neun Monaten 2023?",
+    "ground_truth": "Die gesamten Forschungs- und Entwicklungskosten im Konzernbereich Automobile betrugen in den ersten neun Monaten 2023 15.572 Mio. Euro (Vorjahr: 13.826 Mio. Euro, +12,6 Prozent); die F&E-Quote lag bei 8,0 Prozent.",
+    "source": "volkswagen.pdf Seite 7 (Wesentliche Zahlen)",
+    "evidence": [
+      "15.572"
+    ]
   }
 ]

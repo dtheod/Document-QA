@@ -27,6 +27,7 @@ from docling_core.types.doc import (
 from app.core.config import Settings
 from app.models.schemas import ClassificationOutput, Document
 from app.services.rag import indexing
+from app.services.rag.hybrid import bm25_rank, reciprocal_rank_fusion, tokenize
 from app.services.workflow import agents as agents_module
 from app.services.workflow.agents import WorkflowAgents
 from app.services.workflow.builder import injection_router, route_query
@@ -197,6 +198,78 @@ def test_reuploading_a_document_does_not_duplicate_it(store, monkeypatch, chunke
     assert chunks > 0
     assert vector_store._collection.count() == chunks
     assert len(list(retriever.docstore.yield_keys())) == parents
+
+
+# --- Hybrid retrieval ---
+
+
+def test_bm25_ranks_the_text_with_the_rare_term_first():
+    texts = [
+        "Uber revenue grew in the quarter.",
+        "Uber integrated HKTaxi onto the app.",
+        "Costs fell.",
+        "Margins rose.",
+        "Bookings grew.",
+    ]
+    # The texts without a query term are not ranked at all
+    assert bm25_rank("What did Uber do with HKTaxi?", texts) == [1, 0]
+
+
+def test_bm25_ignores_words_found_in_most_texts():
+    texts = ["The revenue grew.", "The costs fell.", "Margins rose."]
+    assert bm25_rank("the", texts) == []
+
+
+def test_tokenize_keeps_numbers_and_model_names_whole():
+    assert tokenize("Revenue of $3,093 million; 16,2 Mrd; ID.7") == [
+        "revenue",
+        "of",
+        "3,093",
+        "million",
+        "16,2",
+        "mrd",
+        "id.7",
+    ]
+
+
+def test_reciprocal_rank_fusion_favours_ids_found_by_both_searches():
+    assert reciprocal_rank_fusion([["a", "b", "c"], ["b"]]) == ["b", "a", "c"]
+
+
+def index_exact_term_pages(monkeypatch):
+    pages = [
+        f"Section {i} covers quarterly figures and segment notes." for i in range(12)
+    ]
+    pages.insert(7, "Uber integrated HKTaxi onto the app.")
+    index_fake_pdf(monkeypatch, "uber.pdf", pages)
+
+
+def retrieve(query, company="uber"):
+    state = WorkflowAgents(llm=None).retriever_agent(
+        {"query": query, "company": company, "query_type": "rag"}
+    )
+    return state["retriever_results"]
+
+
+def test_hybrid_retrieval_ranks_an_exact_term_match_first(store, monkeypatch):
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+
+    docs = retrieve("What did Uber do with HKTaxi?")
+
+    assert "HKTaxi" in docs[0].page_content
+    assert len(docs) <= agents_module.RETRIEVER_K
+
+
+def test_dense_retrieval_returns_the_most_similar_parents_first(store, monkeypatch):
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "dense")
+
+    docs = retrieve("What did Uber do with HKTaxi?")
+    scores = [d.metadata["relevance_score"] for d in docs]
+
+    assert 0 < len(docs) <= agents_module.RETRIEVER_K
+    assert scores == sorted(scores, reverse=True)
 
 
 def test_docling_chunks_keep_their_heading_and_page(store, monkeypatch):

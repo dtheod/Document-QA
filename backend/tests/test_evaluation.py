@@ -10,6 +10,7 @@ import mlflow
 
 from app.services.evaluation import dataset as dataset_module
 from app.services.evaluation.ragas import EVAL_SET, METRIC_NAMES
+from app.services.evaluation.retrieval import retrieval_metrics
 from app.services.evaluation.run import index_chunker, is_refusal, summarise
 
 
@@ -43,6 +44,7 @@ def test_summarise_averages_per_category_and_scores_refusals():
         {
             "category": ["table_number", "table_number", "no_answer", "off_topic"],
             "refused": [False, False, True, False],
+            "judge_valid": [True, True, True, None],
             **{name: [1.0, 0.5, 0.0, float("nan")] for name in METRIC_NAMES},
         }
     )
@@ -53,6 +55,45 @@ def test_summarise_averages_per_category_and_scores_refusals():
     assert math.isclose(metrics["answer_correctness"], 0.5)  # NaN rows are skipped
     assert "answer_correctness/off_topic" not in metrics  # all-NaN metrics are dropped
     assert metrics["refusal_accuracy"] == 0.5  # only no_answer and off_topic count
+
+
+def test_summarise_checks_the_judge_against_answer_correctness():
+    results = pd.DataFrame(
+        {
+            "category": ["table_number"] * 5 + ["no_answer"],
+            "refused": [False] * 5 + [True],
+            # correct and accepted, correct but rejected, wrong but accepted, wrong and
+            # rejected, an answer the judge never saw (general agent) and a refusal, which
+            # does not count
+            "judge_valid": [True, False, True, False, None, True],
+            **{name: [0.9, 0.95, 0.2, 0.3, 0.9, 0.1] for name in METRIC_NAMES},
+        }
+    )
+
+    metrics = summarise(results)
+
+    assert metrics["judge/rejection_rate"] == 0.5
+    assert metrics["judge/false_rejection_rate"] == 0.5
+    assert metrics["judge/false_acceptance_rate"] == 0.5
+
+
+def test_retrieval_metrics_reward_hits_and_their_rank():
+    df = pd.DataFrame(
+        {
+            "category": ["exact_term", "exact_term", "table_number"],
+            "rank": [1, None, 2],
+            "in_index": [True, True, False],
+            "context_chars": [100, 200, 300],
+        }
+    )
+
+    metrics = retrieval_metrics(df)
+
+    assert math.isclose(metrics["hit_rate"], 2 / 3)
+    assert metrics["mrr"] == 0.5  # (1 + 0 + 1/2) / 3
+    assert metrics["hit_rate/exact_term"] == 0.5
+    assert metrics["mrr/table_number"] == 0.5
+    assert metrics["not_in_index"] == 1
 
 
 def fake_vector_store(metadatas):
