@@ -84,6 +84,8 @@ def run_params() -> dict:
         "llm_model": settings.openai_model_name,  # also the RAGAS judge
         "embedding_model": settings.embedding_model,
         "retriever_k": RETRIEVER_K,
+        "retrieval_mode": settings.retrieval_mode,
+        "rerank_enabled": settings.rerank_enabled,
         # Settings of the chunker the index was built with, assuming they have not changed since
         **chunking_params(index_chunker(vector_store)),
         "prompts_sha": _sha(*sorted((BACKEND_DIR / "prompts").glob("*.yml"))),

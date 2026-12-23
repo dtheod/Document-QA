@@ -1,6 +1,7 @@
 from langchain_core.language_models import BaseChatModel
 from app.core.config import settings
 from app.services.rag.indexing import get_retriever
+from app.services.rag.retrieval import retrieve_parent_documents
 from huggingface_hub import InferenceClient
 from app.utils import (
     load_prompt_from_yaml,
@@ -137,59 +138,9 @@ class WorkflowAgents:
         )
 
         retriever, _ = get_retriever()
-
-        search_kwargs = {"k": RETRIEVER_K}
-        if company not in ["unknown", "general"]:
-            search_kwargs["filter"] = {"company": company}
-
-        # 1) Get child chunks with scores from Chroma
-        results_with_scores = retriever.vectorstore.similarity_search_with_score(
-            query,
-            **search_kwargs,
+        retrieved_docs = retrieve_parent_documents(
+            query, company, retriever, k=RETRIEVER_K
         )
-
-        parent_doc_ids = set()
-        doc_id_to_score = {}
-
-        for child_doc, distance in results_with_scores:
-            parent_id = child_doc.metadata.get("doc_id")
-            if not parent_id:
-                continue
-
-            parent_doc_ids.add(parent_id)
-
-            if parent_id not in doc_id_to_score:
-                doc_id_to_score[parent_id] = distance
-            else:
-                doc_id_to_score[parent_id] = min(doc_id_to_score[parent_id], distance)
-
-        # 2) Fetch parent docs from docstore
-        retrieved_docs = []
-
-        if parent_doc_ids:
-            parent_ids = list(parent_doc_ids)
-            parent_docs = retriever.docstore.mget(parent_ids)
-
-            for pid, p_doc in zip(parent_ids, parent_docs):
-                if not p_doc:
-                    continue
-
-                distance = doc_id_to_score.get(pid)
-
-                # Optional: convert to similarity
-                similarity = 1 / (1 + distance) if distance is not None else None
-
-                p_doc.metadata["distance"] = distance
-                p_doc.metadata["relevance_score"] = similarity
-
-                retrieved_docs.append(p_doc)
-
-        # 3) Sort by relevance (similarity desc)
-        retrieved_docs.sort(
-            key=lambda d: d.metadata.get("relevance_score", 0.0),
-            reverse=True,
-        )
-
         state["retriever_results"] = retrieved_docs
         logger.info(f"--- Retriever Agent --- Retrieved {len(retrieved_docs)} docs")
 

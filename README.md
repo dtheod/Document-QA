@@ -26,7 +26,7 @@ flowchart TD
     classifier -- rag --> retriever
     classifier -- summarize --> summarisation
     classifier -- other --> general
-    retriever[("<b>Retriever</b><br/>ChromaDB, parent documents")]
+    retriever[("<b>Retriever</b><br/>Hybrid BM25 + Chroma, parent documents")]
     retriever --> qa
     qa["<b>QA agent</b><br/>answers from the context, citing document and page"] --> judge
     summarisation["<b>Summarisation agent</b><br/>map-reduce summary of a document"] --> judge
@@ -45,7 +45,7 @@ Purple steps call the LLM; the blue step searches the vector store. The diagram 
 
 1.  **Contextualizer**: Rewrites a follow-up question into a standalone one using the chat history.
 2.  **Classifier**: Routes the query to retrieval (RAG), summarization or a general answer.
-3.  **Retriever**: Fetches relevant chunks from ChromaDB (parent-document retrieval).
+3.  **Retriever**: Hybrid search over child chunks (Chroma dense + BM25, fused with Reciprocal Rank Fusion), then maps hits back to parent documents. Company filters still apply. An optional cross-encoder reranker is off by default.
 4.  **QA / Summarization**: Writes the answer from the retrieved context, citing document and page.
 5.  **Judge**: Verifies the answer against the retrieved context before returning it to the user.
 
@@ -74,11 +74,13 @@ Document-QA/
 │   │   │   │   ├── graph.py    # Workflow graph
 │   │   │   │   └── chat.py     # Chat service
 │   │   │   ├── rag/            # RAG functionality
-│   │   │   │   └── indexing.py # Chunking and indexing
+│   │   │   │   ├── indexing.py # Chunking and indexing
+│   │   │   │   └── retrieval.py # Hybrid BM25 + dense retrieval (RRF)
 │   │   │   └── evaluation/     # Evaluation
 │   │   │       ├── eval_set.json # 30 questions with ground truths
 │   │   │       ├── ragas.py    # RAGAS metrics
 │   │   │       ├── run.py      # Evaluation runner (logs to MLflow)
+│   │   │       ├── retrieval_compare.py # dense vs hybrid retrieval metrics
 │   │   │       └── dataset.py  # MLflow evaluation dataset
 │   │   ├── main.py             # FastAPI app entry
 │   │   └── utils.py            # Shared utilities
@@ -134,6 +136,8 @@ Ensure the following are installed:
       OPENAI_MODEL_NAME=gpt-4o
       EMBEDDING_MODEL=text-embedding-3-small
       HF_TOKEN=your_huggingface_token_if_needed  # only for the injection check, currently disabled
+      RETRIEVAL_MODE=hybrid   # dense | hybrid (default hybrid)
+      RERANK_ENABLED=false    # optional cross-encoder rerank; needs `uv sync --group rerank`
       ```
     - Optional: `CORS_ORIGINS` (comma-separated origins allowed to call the API) and
       `MLFLOW_TRACKING_URI` (see step 5).
@@ -218,6 +222,40 @@ uv run pytest -m integration         # calls OpenAI, needs OPENAI_API_KEY in .en
 
 On every pull request and push to `main`, GitHub Actions builds both Docker images and, once they
 build, runs the offline tests (`.github/workflows/tests.yml`).
+
+---
+
+## Hybrid retrieval
+
+The GitHub repository description mentions hybrid retrieval (vector + BM25), but the previous
+retriever only called Chroma dense similarity search. Retrieval now follows the first-stage
+recommendation in [From BM25 to Corrective RAG](https://arxiv.org/abs/2604.01733): BM25 lexical
+search and dense vector search are fused with Reciprocal Rank Fusion (`k=60`). BM25 uses Okapi
+defaults `k1=1.2`, `b=0.75`.
+
+- `RETRIEVAL_MODE=hybrid` (default) or `dense` to restore Chroma-only search.
+- Company filtering and parent-document mapping are unchanged: child chunks are searched, parent
+  documents are returned to the QA agent.
+- `RERANK_ENABLED=true` turns on an optional open-source cross-encoder
+  (`cross-encoder/ms-marco-MiniLM-L-6-v2`). It is off by default because it downloads a model and
+  adds latency. Install the extra with `uv sync --group rerank` in `backend/`.
+
+### Retrieval comparison
+
+```bash
+cd backend
+uv sync --group rerank    # only needed for the optional reranker / local MiniLM benchmark
+uv run python -m app.services.evaluation.retrieval_compare
+```
+
+If `apple.pdf`, `uber.pdf`, `volkswagen.pdf`, a persisted Chroma index, and `OPENAI_API_KEY` are
+present, the script scores the eval set with hit@k and MRR (source-file match, no generation).
+Otherwise it runs a self-contained synthetic financial corpus with a local MiniLM encoder and
+prints which full-eval pieces were missing. RAGAS still needs the PDFs and API keys:
+
+```bash
+uv run python -m app.services.evaluation.run
+```
 
 ---
 

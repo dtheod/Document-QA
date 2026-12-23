@@ -363,6 +363,8 @@ def test_settings_read_comma_separated_cors_origins(monkeypatch):
 
     assert settings.cors_origins == ["https://a.example", "https://b.example"]
     assert settings.embedding_model == "text-embedding-3-small"
+    assert settings.retrieval_mode == "hybrid"
+    assert settings.rerank_enabled is False
 
 
 def test_settings_require_an_openai_key(monkeypatch):
