@@ -3,6 +3,7 @@
 From backend/:
     uv run python -m app.services.evaluation.run                                  # run an evaluation
     uv run python -m app.services.evaluation.run --retrieval-mode hybrid          # ... with a retrieval mode
+    uv run python -m app.services.evaluation.run --retrieval-mode hybrid --rerank # ... plus cross-encoder rerank
     uv run python -m app.services.evaluation.dataset                              # only sync the dataset
     scripts/mlflow-server.sh                                                      # browse runs at http://localhost:5001
 """
@@ -93,6 +94,9 @@ def run_params() -> dict:
         "embedding_model": settings.embedding_model,
         "retriever_k": RETRIEVER_K,
         "retrieval_mode": agents_module.RETRIEVAL_MODE,
+        "rerank_enabled": settings.rerank_enabled,
+        "rerank_model": settings.rerank_model,
+        "rerank_candidate_k": settings.rerank_candidate_k,
         # Settings of the chunker the index was built with, assuming they have not changed since
         **chunking_params(index_chunker(vector_store)),
         "prompts_sha": _sha(*sorted((BACKEND_DIR / "prompts").glob("*.yml"))),
@@ -144,9 +148,16 @@ def main():
         choices=["dense", "hybrid"],
         help=f"override RETRIEVAL_MODE (default: {agents_module.RETRIEVAL_MODE})",
     )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="enable the optional cross-encoder reranker (needs `uv sync --group rerank`)",
+    )
     args = parser.parse_args()
     if args.retrieval_mode:
         agents_module.RETRIEVAL_MODE = args.retrieval_mode
+    if args.rerank:
+        settings.rerank_enabled = True
 
     experiment = use_experiment(EXPERIMENT_NAME)
     dataset = sync_eval_dataset(experiment.experiment_id)

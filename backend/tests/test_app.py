@@ -24,12 +24,14 @@ from docling_core.types.doc import (
     TableData,
 )
 
-from app.core.config import Settings
+from app.core.config import Settings, settings
 from app.models.schemas import ClassificationOutput, Document
 from app.services.rag import indexing
+from app.services.rag import rerank as rerank_module
 from app.services.rag.hybrid import bm25_rank, reciprocal_rank_fusion, tokenize
+from app.services.rag.rerank import rerank_ids
 from app.services.workflow import agents as agents_module
-from app.services.workflow.agents import WorkflowAgents
+from app.services.workflow.agents import WorkflowAgents, search_children
 from app.services.workflow.builder import injection_router, route_query
 from app.utils import citation_label
 
@@ -270,6 +272,191 @@ def test_dense_retrieval_returns_the_most_similar_parents_first(store, monkeypat
 
     assert 0 < len(docs) <= agents_module.RETRIEVER_K
     assert scores == sorted(scores, reverse=True)
+
+
+def index_two_companies(monkeypatch):
+    index_fake_pdf(
+        monkeypatch,
+        "apple.pdf",
+        [
+            "Apple services revenue grew in the quarter.",
+            "Apple discussed iPhone demand and Mac shipments.",
+        ],
+    )
+    index_fake_pdf(
+        monkeypatch,
+        "uber.pdf",
+        [
+            "Uber mobility revenue grew in the quarter.",
+            "Uber discussed Delivery bookings and freight.",
+        ],
+    )
+
+
+def test_hybrid_company_filter_never_returns_another_company(store, monkeypatch):
+    index_two_companies(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+
+    apple_docs = retrieve("revenue grew in the quarter", company="apple")
+    uber_docs = retrieve("revenue grew in the quarter", company="uber")
+
+    assert apple_docs
+    assert uber_docs
+    assert {d.metadata["company"] for d in apple_docs} == {"apple"}
+    assert {d.metadata["company"] for d in uber_docs} == {"uber"}
+    assert all("Uber" not in d.page_content for d in apple_docs)
+    assert all("Apple" not in d.page_content for d in uber_docs)
+
+
+@pytest.mark.parametrize("company", ["general", "unknown"])
+def test_hybrid_general_search_can_return_every_company(store, monkeypatch, company):
+    index_two_companies(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+
+    docs = retrieve("revenue grew in the quarter", company=company)
+    companies = {d.metadata["company"] for d in docs}
+
+    assert "apple" in companies
+    assert "uber" in companies
+
+
+def test_hybrid_retrieval_returns_parent_documents_in_child_rank_order(
+    store, monkeypatch
+):
+    retriever, vector_store = store
+    pages = [
+        "PARENT_ONE_START " + ("apple operations notes " * 50) + " UNIQUE_TERM_ALPHA",
+        "PARENT_TWO_START " + ("apple operations notes " * 50) + " UNIQUE_TERM_BETA",
+    ]
+    index_fake_pdf(monkeypatch, "apple.pdf", pages)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+
+    query = "UNIQUE_TERM_ALPHA UNIQUE_TERM_BETA"
+    docs = retrieve(query, company="apple")
+    children = search_children(vector_store, query, {"company": "apple"})
+
+    expected_ids = []
+    for child, _ in children:
+        parent_id = child.metadata.get("doc_id")
+        if parent_id and parent_id not in expected_ids:
+            expected_ids.append(parent_id)
+    parents = [p for p in retriever.docstore.mget(expected_ids) if p]
+
+    assert docs
+    assert [d.page_content for d in docs] == [p.page_content for p in parents]
+    # Parent chunks are larger than the searched children and keep the page prefix
+    assert all(len(d.page_content) > indexing.CHILD_SPLITTER._chunk_size for d in docs)
+    assert any(d.page_content.startswith("PARENT_ONE_START") for d in docs)
+    assert any(d.page_content.startswith("PARENT_TWO_START") for d in docs)
+    child_texts = vector_store._collection.get(include=["documents"])["documents"]
+    assert all(d.page_content not in child_texts for d in docs)
+
+
+def test_rerank_ids_reorders_by_score_and_keeps_fused_order_on_fallback(monkeypatch):
+    ids = ["a", "b", "c"]
+    texts = {"a": "alpha", "b": "beta", "c": "gamma"}
+    monkeypatch.setattr(settings, "rerank_candidate_k", 20)
+    monkeypatch.setattr(
+        rerank_module, "score_pairs", lambda _query, scored: [0.1, 0.9, 0.2]
+    )
+
+    assert rerank_ids("q", ids, texts) == ["b", "c", "a"]
+
+    monkeypatch.setattr(rerank_module, "score_pairs", lambda _query, _texts: None)
+    assert rerank_ids("q", ids, texts) == ids
+
+
+def test_hybrid_rerank_off_keeps_the_fused_parent_order(store, monkeypatch):
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    called = []
+    monkeypatch.setattr(
+        rerank_module,
+        "score_pairs",
+        lambda *_args, **_kwargs: called.append(1) or [1.0],
+    )
+
+    docs = retrieve("What did Uber do with HKTaxi?")
+
+    assert "HKTaxi" in docs[0].page_content
+    assert called == []
+
+
+def test_hybrid_rerank_on_reorders_with_a_mocked_scorer(store, monkeypatch):
+    _, vector_store = store
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    query = "quarterly figures and segment notes"
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    baseline_children = [
+        doc.page_content
+        for doc, _ in search_children(vector_store, query, {"company": "uber"})
+    ]
+    assert len(baseline_children) >= 2
+
+    scored = {}
+
+    def prefer_last(_query, texts):
+        scored["texts"] = list(texts)
+        return [float(i) for i in range(len(texts))]
+
+    monkeypatch.setattr(settings, "rerank_enabled", True)
+    monkeypatch.setattr(rerank_module, "score_pairs", prefer_last)
+    reranked_children = [
+        doc.page_content
+        for doc, _ in search_children(vector_store, query, {"company": "uber"})
+    ]
+
+    assert scored["texts"]
+    assert reranked_children[0] == scored["texts"][-1]
+    assert reranked_children != baseline_children
+
+
+def test_hybrid_rerank_falls_back_when_the_scorer_is_unavailable(store, monkeypatch):
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    baseline = [d.page_content for d in retrieve("What did Uber do with HKTaxi?")]
+
+    monkeypatch.setattr(settings, "rerank_enabled", True)
+    monkeypatch.setattr(rerank_module, "score_pairs", lambda _query, _texts: None)
+    fallback = [d.page_content for d in retrieve("What did Uber do with HKTaxi?")]
+
+    assert fallback == baseline
+
+
+def test_hybrid_rerank_falls_back_when_the_model_fails_to_load(store, monkeypatch):
+    index_exact_term_pages(monkeypatch)
+    monkeypatch.setattr(agents_module, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    baseline = [d.page_content for d in retrieve("What did Uber do with HKTaxi?")]
+
+    def missing_model():
+        raise ImportError("No module named 'sentence_transformers'")
+
+    rerank_module._unavailable = False
+    monkeypatch.setattr(rerank_module, "_cross_encoder", missing_model)
+    monkeypatch.setattr(settings, "rerank_enabled", True)
+    fallback = [d.page_content for d in retrieve("What did Uber do with HKTaxi?")]
+
+    assert fallback == baseline
+    rerank_module._unavailable = False
+
+
+def test_rerank_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("RERANK_ENABLED", raising=False)
+    monkeypatch.delenv("RERANK_MODEL", raising=False)
+    monkeypatch.delenv("RERANK_CANDIDATE_K", raising=False)
+
+    loaded = Settings(_env_file=None)
+
+    assert loaded.rerank_enabled is False
+    assert loaded.rerank_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    assert loaded.rerank_candidate_k == 20
 
 
 def test_docling_chunks_keep_their_heading_and_page(store, monkeypatch):
