@@ -2,10 +2,12 @@
 
 From backend/:
     uv run python -m app.services.evaluation.run                                  # run an evaluation
+    uv run python -m app.services.evaluation.run --retrieval-mode hybrid          # ... with a retrieval mode
     uv run python -m app.services.evaluation.dataset                              # only sync the dataset
     scripts/mlflow-server.sh                                                      # browse runs at http://localhost:5001
 """
 
+import argparse
 import hashlib
 import logging
 import re
@@ -24,6 +26,7 @@ from app.services.evaluation.ragas import (
     score_with_ragas,
 )
 from app.services.rag.indexing import chunking_params, get_retriever
+from app.services.workflow import agents as agents_module
 from app.services.workflow.agents import RETRIEVER_K
 
 logger = logging.getLogger(__name__)
@@ -32,6 +35,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[3]
 MLFLOW_DIR = BACKEND_DIR / "data" / "mlflow"
 TRACKING_URI = f"sqlite:///{MLFLOW_DIR / 'mlflow.db'}"
 EXPERIMENT_NAME = "document-qa-eval"
+
+# Below this RAGAS answer_correctness, an answer counts as wrong when checking the judge. RAGAS
+# scores a correct answer anywhere from about 0.5 to 1.0 depending on wording and on side details
+# it leaves out; the answers below 0.5 in the eval runs were wrong or missing.
+WRONG_THRESHOLD = 0.5
 
 # Questions the system should decline to answer
 REFUSAL_CATEGORIES = {"no_answer", "off_topic"}
@@ -84,6 +92,7 @@ def run_params() -> dict:
         "llm_model": settings.openai_model_name,  # also the RAGAS judge
         "embedding_model": settings.embedding_model,
         "retriever_k": RETRIEVER_K,
+        "retrieval_mode": agents_module.RETRIEVAL_MODE,
         # Settings of the chunker the index was built with, assuming they have not changed since
         **chunking_params(index_chunker(vector_store)),
         "prompts_sha": _sha(*sorted((BACKEND_DIR / "prompts").glob("*.yml"))),
@@ -104,6 +113,23 @@ def summarise(results: pd.DataFrame) -> dict:
     if not should_refuse.empty:
         metrics["refusal_accuracy"] = should_refuse["refused"].mean()
 
+    # How far the judge's verdict can be trusted, against RAGAS answer correctness. Only answerable
+    # questions count (refusal_accuracy covers the others), and only answers the judge saw (the
+    # general agent's are not judged) that RAGAS could score.
+    judged = results[
+        ~results["category"].isin(REFUSAL_CATEGORIES)
+        & results["judge_valid"].notna()
+        & results["answer_correctness"].notna()
+    ]
+    correct = judged["answer_correctness"] >= WRONG_THRESHOLD
+    accepted = judged["judge_valid"].astype(bool)
+    if not judged.empty:
+        metrics["judge/rejection_rate"] = (~accepted).mean()
+    if correct.any():
+        metrics["judge/false_rejection_rate"] = (~accepted[correct]).mean()
+    if (~correct).any():
+        metrics["judge/false_acceptance_rate"] = accepted[~correct].mean()
+
     # A metric RAGAS could not compute for any row comes back as NaN
     return {key: float(value) for key, value in metrics.items() if pd.notna(value)}
 
@@ -112,6 +138,15 @@ def main():
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
     )
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=["dense", "hybrid"],
+        help=f"override RETRIEVAL_MODE (default: {agents_module.RETRIEVAL_MODE})",
+    )
+    args = parser.parse_args()
+    if args.retrieval_mode:
+        agents_module.RETRIEVAL_MODE = args.retrieval_mode
 
     experiment = use_experiment(EXPERIMENT_NAME)
     dataset = sync_eval_dataset(experiment.experiment_id)
@@ -142,13 +177,18 @@ def main():
         mlflow.log_text(results.to_csv(index=False), "results.csv")
 
     print(f"\nMLflow run {run.info.run_id} in experiment '{EXPERIMENT_NAME}'")
-    for name in [*METRIC_NAMES, "refusal_accuracy"]:
+    for name in [
+        *METRIC_NAMES,
+        "refusal_accuracy",
+        "judge/false_rejection_rate",
+        "judge/false_acceptance_rate",
+    ]:
         value = (
             f"{metrics[name]:.3f}"
             if name in metrics
             else "not computed (see errors above)"
         )
-        print(f"  {name:<20} {value}")
+        print(f"  {name:<28} {value}")
     print("\nBrowse runs: scripts/mlflow-server.sh, then open http://localhost:5001")
 
 

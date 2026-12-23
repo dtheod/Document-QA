@@ -1,5 +1,7 @@
+from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 from app.core.config import settings
+from app.services.rag.hybrid import bm25_rank, reciprocal_rank_fusion
 from app.services.rag.indexing import get_retriever
 from huggingface_hub import InferenceClient
 from app.utils import (
@@ -15,6 +17,42 @@ logger = logging.getLogger(__name__)
 
 # Number of child chunks the retriever fetches per query
 RETRIEVER_K = 5
+# "dense": vector search only. "hybrid": vector search plus BM25 keyword search, merged with
+# reciprocal rank fusion. Hybrid returned the evidence for every eval question (dense: 35 of 37) and
+# ranked it higher (MRR 0.87 vs 0.77); see "Results" in the README. Compare them with:
+#   uv run python -m app.services.evaluation.retrieval
+RETRIEVAL_MODE = "hybrid"
+# Chunks each search contributes to the fusion, before the best RETRIEVER_K are kept
+HYBRID_CANDIDATES = 20
+
+
+def search_children(vector_store, query: str, company_filter: dict | None):
+    """The RETRIEVER_K best child chunks, best first, each with its vector distance
+    (None for a chunk that only the keyword search found)."""
+    k = RETRIEVER_K if RETRIEVAL_MODE == "dense" else HYBRID_CANDIDATES
+    dense = vector_store.similarity_search_with_score(query, k=k, filter=company_filter)
+    if RETRIEVAL_MODE == "dense":
+        return dense
+
+    distances = {doc.id: distance for doc, distance in dense}
+    chunks = {doc.id: doc for doc, _ in dense}
+    # BM25 over the company's chunks, rebuilt per query: a few hundred chunks take milliseconds
+    # and the scores stay in step with uploads
+    corpus = vector_store.get(where=company_filter, include=["documents", "metadatas"])
+    keyword = []
+    for i in bm25_rank(query, corpus["documents"])[:HYBRID_CANDIDATES]:
+        chunk_id = corpus["ids"][i]
+        keyword.append(chunk_id)
+        chunks.setdefault(
+            chunk_id,
+            Document(
+                id=chunk_id,
+                page_content=corpus["documents"][i],
+                metadata=corpus["metadatas"][i],
+            ),
+        )
+    fused = reciprocal_rank_fusion([list(distances), keyword])[:RETRIEVER_K]
+    return [(chunks[chunk_id], distances.get(chunk_id)) for chunk_id in fused]
 
 
 class WorkflowAgents:
@@ -138,36 +176,31 @@ class WorkflowAgents:
 
         retriever, _ = get_retriever()
 
-        search_kwargs = {"k": RETRIEVER_K}
+        company_filter = None
         if company not in ["unknown", "general"]:
-            search_kwargs["filter"] = {"company": company}
+            company_filter = {"company": company}
 
-        # 1) Get child chunks with scores from Chroma
-        results_with_scores = retriever.vectorstore.similarity_search_with_score(
-            query,
-            **search_kwargs,
-        )
+        # 1) Get the best child chunks from Chroma, best first
+        children = search_children(retriever.vectorstore, query, company_filter)
 
-        parent_doc_ids = set()
+        # Parents in the order of their best child; dense results come sorted by distance, so in
+        # dense mode this is the most similar parent first
         doc_id_to_score = {}
-
-        for child_doc, distance in results_with_scores:
+        for child_doc, distance in children:
             parent_id = child_doc.metadata.get("doc_id")
             if not parent_id:
                 continue
-
-            parent_doc_ids.add(parent_id)
-
-            if parent_id not in doc_id_to_score:
+            best = doc_id_to_score.get(parent_id)
+            if parent_id not in doc_id_to_score or (
+                distance is not None and (best is None or distance < best)
+            ):
                 doc_id_to_score[parent_id] = distance
-            else:
-                doc_id_to_score[parent_id] = min(doc_id_to_score[parent_id], distance)
 
         # 2) Fetch parent docs from docstore
         retrieved_docs = []
 
-        if parent_doc_ids:
-            parent_ids = list(parent_doc_ids)
+        if doc_id_to_score:
+            parent_ids = list(doc_id_to_score)
             parent_docs = retriever.docstore.mget(parent_ids)
 
             for pid, p_doc in zip(parent_ids, parent_docs):
@@ -176,19 +209,13 @@ class WorkflowAgents:
 
                 distance = doc_id_to_score.get(pid)
 
-                # Optional: convert to similarity
+                # Optional: convert to similarity (None for a keyword-only match)
                 similarity = 1 / (1 + distance) if distance is not None else None
 
                 p_doc.metadata["distance"] = distance
                 p_doc.metadata["relevance_score"] = similarity
 
                 retrieved_docs.append(p_doc)
-
-        # 3) Sort by relevance (similarity desc)
-        retrieved_docs.sort(
-            key=lambda d: d.metadata.get("relevance_score", 0.0),
-            reverse=True,
-        )
 
         state["retriever_results"] = retrieved_docs
         logger.info(f"--- Retriever Agent --- Retrieved {len(retrieved_docs)} docs")
