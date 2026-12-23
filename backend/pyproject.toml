@@ -44,6 +44,11 @@ dev = [
 experiments = [
     "docling>=2.66.0",
 ]
+# Optional cross-encoder reranker (pulls in torch). Default installs stay unchanged:
+# uv sync --group rerank
+rerank = [
+    "sentence-transformers>=3.0.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

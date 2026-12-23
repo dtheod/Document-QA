@@ -3,6 +3,7 @@ from langchain_core.language_models import BaseChatModel
 from app.core.config import settings
 from app.services.rag.hybrid import bm25_rank, reciprocal_rank_fusion
 from app.services.rag.indexing import get_retriever
+from app.services.rag.rerank import rerank_ids
 from huggingface_hub import InferenceClient
 from app.utils import (
     load_prompt_from_yaml,
@@ -29,7 +30,13 @@ HYBRID_CANDIDATES = 20
 def search_children(vector_store, query: str, company_filter: dict | None):
     """The RETRIEVER_K best child chunks, best first, each with its vector distance
     (None for a chunk that only the keyword search found)."""
-    k = RETRIEVER_K if RETRIEVAL_MODE == "dense" else HYBRID_CANDIDATES
+    rerank = RETRIEVAL_MODE != "dense" and settings.rerank_enabled
+    if RETRIEVAL_MODE == "dense":
+        k = RETRIEVER_K
+    elif rerank:
+        k = max(HYBRID_CANDIDATES, settings.rerank_candidate_k)
+    else:
+        k = HYBRID_CANDIDATES
     dense = vector_store.similarity_search_with_score(query, k=k, filter=company_filter)
     if RETRIEVAL_MODE == "dense":
         return dense
@@ -40,7 +47,7 @@ def search_children(vector_store, query: str, company_filter: dict | None):
     # and the scores stay in step with uploads
     corpus = vector_store.get(where=company_filter, include=["documents", "metadatas"])
     keyword = []
-    for i in bm25_rank(query, corpus["documents"])[:HYBRID_CANDIDATES]:
+    for i in bm25_rank(query, corpus["documents"])[:k]:
         chunk_id = corpus["ids"][i]
         keyword.append(chunk_id)
         chunks.setdefault(
@@ -51,7 +58,14 @@ def search_children(vector_store, query: str, company_filter: dict | None):
                 metadata=corpus["metadatas"][i],
             ),
         )
-    fused = reciprocal_rank_fusion([list(distances), keyword])[:RETRIEVER_K]
+    fused = reciprocal_rank_fusion([list(distances), keyword])
+    if rerank:
+        fused = rerank_ids(
+            query,
+            fused,
+            {chunk_id: chunks[chunk_id].page_content for chunk_id in fused},
+        )
+    fused = fused[:RETRIEVER_K]
     return [(chunks[chunk_id], distances.get(chunk_id)) for chunk_id in fused]
 
 

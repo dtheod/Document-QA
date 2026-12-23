@@ -76,7 +76,8 @@ Document-QA/
 │   │   │   │   └── chat.py     # Chat service
 │   │   │   ├── rag/            # RAG functionality
 │   │   │   │   ├── indexing.py # Chunking and indexing
-│   │   │   │   └── hybrid.py   # BM25 and rank fusion
+│   │   │   │   ├── hybrid.py   # BM25 and rank fusion
+│   │   │   │   └── rerank.py   # Optional cross-encoder rerank
 │   │   │   └── evaluation/     # Evaluation
 │   │   │       ├── eval_set.json # 45 questions with ground truths and evidence
 │   │   │       ├── ragas.py    # RAGAS metrics
@@ -204,7 +205,11 @@ Chat keeps working meanwhile. A metric RAGAS could not score comes back as `null
 cd backend
 uv run python -m app.services.evaluation.run         # run the eval set and log it to MLflow
 uv run python -m app.services.evaluation.run --retrieval-mode dense   # ... with another retrieval mode
+uv run python -m app.services.evaluation.run --retrieval-mode hybrid --rerank  # ... plus rerank
 uv run python -m app.services.evaluation.retrieval   # retrieval only: dense vs hybrid, no LLM calls
+uv sync --group rerank                               # optional: install the cross-encoder extra
+RERANK_ENABLED=true uv run python -m app.services.evaluation.retrieval --rerank
+                                                     # ... also hybrid + rerank
 scripts/mlflow-server.sh                             # browse the runs at http://localhost:5001
 ```
 
@@ -370,8 +375,10 @@ build, runs the offline tests (`.github/workflows/tests.yml`).
   eval found (see [The judge](#the-judge)). Add questions that make the system fail, measure the
   judge on them, then warn or retry when it rejects an answer.
 - **Reranking.** Hybrid search returns the evidence for every eval question, but not always at
-  rank 1 (MRR 0.87). A cross-encoder reranker over the fused candidates could move it up; the
-  retrieval check measures it without LLM calls.
+  rank 1 (MRR 0.87). An optional open cross-encoder (`RERANK_ENABLED=true`, default model
+  `cross-encoder/ms-marco-MiniLM-L-6-v2`) can rerank the fused candidates; it is off by default
+  and needs `uv sync --group rerank`. Measure `hybrid` vs `hybrid + rerank` with
+  `uv run python -m app.services.evaluation.retrieval --rerank`.
 - **Less noisy scoring.** Single-question RAGAS scores move by up to 0.25 between runs. Average
   several runs, or score answers by checking the expected figure instead of by an LLM.
 - **Classifier routing.** 2 of the 30 eval questions were sent down the wrong path; the traces in

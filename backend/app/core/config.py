@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     openai_model_name: str = "gpt-6-luna"
     embedding_model: str = "text-embedding-3-small"
     hf_token: str | None = None  # only needed by the injection check
+    # Optional cross-encoder rerank on top of hybrid retrieval. Off by default so
+    # existing installs stay unchanged and do not need sentence-transformers.
+    rerank_enabled: bool = False
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    # Fused candidates scored by the cross-encoder before the best RETRIEVER_K are kept
+    rerank_candidate_k: int = 20
     # MLflow server that receives a trace of every workflow run; tracing is off when unset
     mlflow_tracking_uri: str | None = None
     # Comma-separated list of origins allowed to call the API

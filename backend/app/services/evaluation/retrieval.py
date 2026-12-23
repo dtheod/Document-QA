@@ -7,8 +7,10 @@ Logs one run per mode to the MLflow experiment "document-qa-retrieval".
 
 From backend/:
     uv run python -m app.services.evaluation.retrieval
+    uv run python -m app.services.evaluation.retrieval --rerank   # also hybrid + cross-encoder
 """
 
+import argparse
 import hashlib
 import json
 import re
@@ -17,6 +19,7 @@ from contextlib import contextmanager
 import mlflow
 import pandas as pd
 
+from app.core.config import settings
 from app.services.evaluation.ragas import EVAL_SET
 from app.services.evaluation.run import index_chunker, use_experiment
 from app.services.rag.indexing import chunking_params, get_retriever
@@ -34,12 +37,19 @@ def contains(text: str, needles: list[str]) -> bool:
 
 @contextmanager
 def retrieval_mode(mode: str):
-    previous = agents_module.RETRIEVAL_MODE
-    agents_module.RETRIEVAL_MODE = mode
+    previous_mode = agents_module.RETRIEVAL_MODE
+    previous_rerank = settings.rerank_enabled
+    if mode == "hybrid_rerank":
+        agents_module.RETRIEVAL_MODE = "hybrid"
+        settings.rerank_enabled = True
+    else:
+        agents_module.RETRIEVAL_MODE = mode
+        settings.rerank_enabled = False
     try:
         yield
     finally:
-        agents_module.RETRIEVAL_MODE = previous
+        agents_module.RETRIEVAL_MODE = previous_mode
+        settings.rerank_enabled = previous_rerank
 
 
 def check_retrieval(mode: str, items: list[dict]) -> pd.DataFrame:
@@ -97,8 +107,19 @@ def retrieval_metrics(df: pd.DataFrame) -> dict:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="also score hybrid retrieval with the optional cross-encoder reranker",
+    )
+    args = parser.parse_args()
+    modes = list(MODES)
+    if args.rerank or settings.rerank_enabled:
+        modes.append("hybrid_rerank")
+
     items = [item for item in EVAL_SET if item.get("evidence")]
-    results = {mode: check_retrieval(mode, items) for mode in MODES}
+    results = {mode: check_retrieval(mode, items) for mode in modes}
     metrics = {mode: retrieval_metrics(df) for mode, df in results.items()}
 
     use_experiment(EXPERIMENT_NAME)
@@ -115,6 +136,9 @@ def main():
                     "retrieval_mode": mode,
                     "retriever_k": RETRIEVER_K,
                     "hybrid_candidates": HYBRID_CANDIDATES,
+                    "rerank_enabled": mode == "hybrid_rerank",
+                    "rerank_model": settings.rerank_model,
+                    "rerank_candidate_k": settings.rerank_candidate_k,
                     "questions": len(df),
                     "evidence_sha": evidence_sha,
                 }
@@ -136,6 +160,14 @@ def main():
     print(
         f"\nQuestions whose rank changed (rank of the first chunk with the evidence):\n{changed}"
     )
+    if "hybrid_rerank" in side_by_side:
+        reranked = side_by_side[
+            side_by_side["hybrid"].fillna(0) != side_by_side["hybrid_rerank"].fillna(0)
+        ]
+        print(
+            "\nQuestions whose rank changed with rerank "
+            f"(hybrid vs hybrid_rerank):\n{reranked}"
+        )
     print(f"\nLogged to MLflow experiment '{EXPERIMENT_NAME}'")
 
 
