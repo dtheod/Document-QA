@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
-# HF_TOKEN is only needed by the injection check, which is disabled for now
+# The local injection guard is optional and mocked in offline tests
 HAS_API_KEYS = bool(os.getenv("OPENAI_API_KEY"))
 
 # The app requires an OpenAI key and builds its clients at import time; a placeholder

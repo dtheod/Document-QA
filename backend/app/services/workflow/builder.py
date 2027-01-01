@@ -3,6 +3,7 @@ from langgraph.graph import StateGraph, END
 
 from app.models.schemas import State
 from app.services.workflow.agents import WorkflowAgents
+from app.services.workflow.injection import chunk_scan_enabled, guard_enabled
 import logging
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,14 @@ def injection_router(state: State):
         return "contextualizer"
 
 
+def retriever_router(state: State):
+    """After retrieval, stop if a chunk scan flagged the documents."""
+    query_safety_type = state.get("query_safety_type", "SAFE")
+    if query_safety_type not in ["SAFE"]:
+        return END
+    return "qa_agent"
+
+
 class GraphBuilder:
     def __init__(self, llm: BaseChatModel):
         # Instantiate agents container
@@ -49,9 +58,9 @@ class GraphBuilder:
         workflow = StateGraph(State)
 
         # Add nodes using bound methods
-        # Injection check is disabled for now. To re-enable: add the
-        # "injection_agent" node, make it the entry point and route it with
-        # injection_router to END or "contextualizer".
+        # The local injection guard is off unless INJECTION_GUARD_ENABLED=true.
+        # When on, injection_agent is the entry point and injection_router sends
+        # SAFE queries to the contextualizer and everything else to END.
         workflow.add_node("contextualizer", self.agents.contextualize_agent)
         workflow.add_node("classifier", self.agents.classification_agent)
         workflow.add_node("judge_agent", self.agents.judge_agent)
@@ -60,8 +69,16 @@ class GraphBuilder:
         workflow.add_node("summarisation_agent", self.agents.summarisation_agent)
         workflow.add_node("retriever_agent", self.agents.retriever_agent)
 
-        # Set entry point
-        workflow.set_entry_point("contextualizer")
+        if guard_enabled():
+            workflow.add_node("injection_agent", self.agents.injection_agent)
+            workflow.set_entry_point("injection_agent")
+            workflow.add_conditional_edges(
+                "injection_agent",
+                injection_router,
+                {END: END, "contextualizer": "contextualizer"},
+            )
+        else:
+            workflow.set_entry_point("contextualizer")
 
         workflow.add_edge("contextualizer", "classifier")
 
@@ -75,7 +92,14 @@ class GraphBuilder:
             },
         )
 
-        workflow.add_edge("retriever_agent", "qa_agent")
+        if chunk_scan_enabled():
+            workflow.add_conditional_edges(
+                "retriever_agent",
+                retriever_router,
+                {END: END, "qa_agent": "qa_agent"},
+            )
+        else:
+            workflow.add_edge("retriever_agent", "qa_agent")
 
         workflow.add_edge("qa_agent", "judge_agent")
         workflow.add_edge("summarisation_agent", "judge_agent")

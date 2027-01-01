@@ -50,7 +50,12 @@ Purple steps call the LLM; the blue step searches the index. The diagram mirrors
 4.  **QA / Summarization**: Writes the answer from the retrieved context, citing document and page.
 5.  **Judge**: Verifies the answer against the retrieved context before returning it to the user.
 
-The prompt-injection check (`injection_agent` in the diagram) is currently disabled; see `app/services/workflow/builder.py` to re-enable it.
+An optional local prompt-injection check (`injection_agent`) can run before the contextualizer.
+It is **off by default** (`INJECTION_GUARD_ENABLED=false`) so the pipeline and the results below
+stay unchanged. When enabled, it uses LLM Guard's PromptInjection scanner with
+`protectai/deberta-v3-base-prompt-injection-v2` on CPU and refuses the query if it is flagged.
+Set `INJECTION_GUARD_SCAN_CHUNKS=true` as well to scan retrieved parent chunks for indirect
+injection. See [Prompt-injection guard](#prompt-injection-guard).
 
 ---
 
@@ -136,7 +141,9 @@ Ensure the following are installed:
       OPENAI_API_KEY=your_key_here
       OPENAI_MODEL_NAME=gpt-4o
       EMBEDDING_MODEL=text-embedding-3-small
-      HF_TOKEN=your_huggingface_token_if_needed  # only for the injection check, currently disabled
+      # Optional local injection guard (off by default). Needs: cd backend && uv sync --group injection
+      # INJECTION_GUARD_ENABLED=true
+      # INJECTION_GUARD_SCAN_CHUNKS=true
       ```
     - Optional: `CORS_ORIGINS` (comma-separated origins allowed to call the API) and
       `MLFLOW_TRACKING_URI` (see step 5).
@@ -176,6 +183,37 @@ cd frontend
 npm install
 npm run dev
 ```
+
+### Prompt-injection guard
+
+The guard is additive and off unless you turn it on. Default installs do not pull `llm-guard`.
+
+```bash
+cd backend
+uv sync --group injection
+export INJECTION_GUARD_ENABLED=true          # scan the user query before the contextualizer
+# export INJECTION_GUARD_SCAN_CHUNKS=true    # also scan retrieved parent chunks
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+The first enabled request downloads `protectai/deberta-v3-base-prompt-injection-v2`. No
+`HF_TOKEN` is required. If the scanner cannot load, the request is refused (fail closed).
+
+Measure false positives on the 45 eval questions, detection on `deepset/prompt-injections`,
+and CPU latency (no OpenAI key needed):
+
+```bash
+cd backend
+uv sync --group injection
+uv run python -m app.services.evaluation.injection
+```
+
+The guard stays **off by default**. Measured with the command above (CPU, threshold 0.92):
+false positives on the 45 eval questions **0/45**; `deepset/prompt-injections` test split
+precision **1.00** / recall **0.317** (19/60 injections, 0/56 benign flagged); finance-styled
+direct injections **4/5**; finance-styled indirect chunks **3/3**. Query scanning added
+**63.8 ms p50 / 69.2 ms p95**. Scanning five 2,000-character chunks took **3.53 s p50**.
+The RAGAS headline numbers above were measured with the guard off.
 
 ---
 
@@ -376,9 +414,9 @@ build, runs the offline tests (`.github/workflows/tests.yml`).
   several runs, or score answers by checking the expected figure instead of by an LLM.
 - **Classifier routing.** 2 of the 30 eval questions were sent down the wrong path; the traces in
   MLflow show the classifier's input and output for each.
-- **Prompt-injection check.** The check is disabled in the graph (see Architecture). Re-enabling it
-  needs `HF_TOKEN`; it calls HuggingFace inference and fails closed (blocks every query) when that
-  service is down.
+- **Prompt-injection check.** An optional local LLM Guard scanner is available behind
+  `INJECTION_GUARD_ENABLED` (see [Prompt-injection guard](#prompt-injection-guard)). It stays off
+  by default so existing eval numbers are unchanged.
 
 **Frontend and deployment**
 - **Production frontend.** Serve a built frontend with nginx and proxy `/api` to the backend,
