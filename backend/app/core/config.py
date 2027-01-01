@@ -16,7 +16,13 @@ class Settings(BaseSettings):
     openai_api_key: str
     openai_model_name: str = "gpt-6-luna"
     embedding_model: str = "text-embedding-3-small"
-    hf_token: str | None = None  # only needed by the injection check
+    hf_token: str | None = (
+        None  # unused by the local injection guard; kept for .env compatibility
+    )
+    # Local LLM Guard PromptInjection check. Off by default so the existing pipeline is unchanged.
+    injection_guard_enabled: bool = False
+    # Also scan retrieved parent chunks for indirect injection. Only used when the guard is on.
+    injection_guard_scan_chunks: bool = False
     # MLflow server that receives a trace of every workflow run; tracing is off when unset
     mlflow_tracking_uri: str | None = None
     # Comma-separated list of origins allowed to call the API

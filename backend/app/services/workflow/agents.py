@@ -1,9 +1,18 @@
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
-from app.core.config import settings
 from app.services.rag.hybrid import bm25_rank, reciprocal_rank_fusion
 from app.services.rag.indexing import get_retriever
-from huggingface_hub import InferenceClient
+from app.services.workflow.injection import (
+    CHUNK_REFUSAL,
+    INJECTION,
+    QUERY_REFUSAL,
+    SAFE,
+    UNAVAILABLE,
+    UNAVAILABLE_REFUSAL,
+    chunk_scan_enabled,
+    scan_chunks,
+    scan_query,
+)
 from app.utils import (
     load_prompt_from_yaml,
     get_company_docs,
@@ -61,45 +70,22 @@ class WorkflowAgents:
 
     def injection_agent(self, state: State) -> State:
         """
-        This agent will take as input the user raw query and return SAFE OR INJECTION
-        based on the query.
+        Scan the raw user query with the local LLM Guard PromptInjection model.
+        Returns SAFE, INJECTION or UNAVAILABLE. Fail closed if the scanner cannot run.
         """
         query = state["query"]
         logger.info(f"--- Injection Agent --- Query: {query}")
-        try:
-            client = InferenceClient(
-                provider="hf-inference",
-                api_key=settings.hf_token,
-            )
+        query_type, risk_score = scan_query(query)
 
-            result = client.text_classification(
-                query,
-                model="protectai/deberta-v3-base-prompt-injection-v2",
-            )
-            dicts = {}
-            for injection_type in result:
-                dicts[injection_type.label] = injection_type.score
-
-            query_type = max(dicts, key=dicts.get)
-        except Exception as e:
-            # Fail closed: an unchecked query is not a safe query
-            logger.error(f"Failed to load Huggingface model: {e}")
-            query_type = "UNAVAILABLE"
-
-        if query_type == "INJECTION":
-            state["response"] = (
-                "Your question was blocked because it looks like a prompt "
-                "injection attempt. Please rephrase it."
-            )
-        elif query_type == "UNAVAILABLE":
-            state["response"] = (
-                "Your question could not be safety-checked because the prompt "
-                "injection check is unavailable, so it was not processed. "
-                "Please try again later."
-            )
+        if query_type == INJECTION:
+            state["response"] = QUERY_REFUSAL
+        elif query_type == UNAVAILABLE:
+            state["response"] = UNAVAILABLE_REFUSAL
 
         state["query_safety_type"] = query_type
-        logger.info(f"--- Injection Agent --- Safety Type: {query_type}")
+        logger.info(
+            f"--- Injection Agent --- Safety Type: {query_type}, risk: {risk_score}"
+        )
         return state
 
     def contextualize_agent(self, state: State) -> State:
@@ -219,6 +205,18 @@ class WorkflowAgents:
 
         state["retriever_results"] = retrieved_docs
         logger.info(f"--- Retriever Agent --- Retrieved {len(retrieved_docs)} docs")
+
+        if chunk_scan_enabled() and retrieved_docs:
+            label, risk_score = scan_chunks(retrieved_docs)
+            logger.info(
+                f"--- Retriever Agent --- Chunk scan: {label}, risk: {risk_score}"
+            )
+            if label != SAFE:
+                state["query_safety_type"] = label
+                state["response"] = (
+                    CHUNK_REFUSAL if label == INJECTION else UNAVAILABLE_REFUSAL
+                )
+                state["retriever_results"] = []
 
         return state
 
