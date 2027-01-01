@@ -61,11 +61,8 @@ def _load_scanner(match_type: str):
         use_onnx=False,
     )
     pipeline = getattr(scanner, "_pipeline", None)
-    if pipeline is not None:
-        # transformers pipelines pick a GPU when one is present; pin this one to CPU
-        if hasattr(pipeline, "model"):
-            pipeline.model.to("cpu")
-        pipeline.device = -1
+    if pipeline is not None and hasattr(pipeline, "model"):
+        pipeline.model.to("cpu")
     return scanner
 
 

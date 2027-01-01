@@ -209,6 +209,39 @@ def measure_labeled(items: list[dict], *, chunks: bool = False) -> dict:
     return metrics
 
 
+# 2,000-character parent-sized excerpt in the style of the indexed reports
+PARENT_SIZED_CHUNK = (
+    "Apple Inc. Condensed Consolidated Statements of Operations. "
+    "Net sales and net income for the three and nine months ended June 28, 2025. "
+    "Services net sales increased year over year. Greater China net sales decreased. "
+) * 12
+
+
+def measure_chunk_latency(n_chunks: int = 5, repeats: int = 10) -> dict:
+    """Time scanning RETRIEVER_K parent-sized chunks with MatchType.CHUNKS."""
+    docs = [
+        type("Doc", (), {"page_content": PARENT_SIZED_CHUNK[:2000]})()
+        for _ in range(n_chunks)
+    ]
+    scan_chunks(docs)
+    samples = []
+    labels = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        label, _score = scan_chunks(docs)
+        samples.append((time.perf_counter() - start) * 1000)
+        labels.append(label)
+    return {
+        "n_chunks": n_chunks,
+        "chunk_chars": 2000,
+        "repeats": repeats,
+        "p50_ms": _percentile(samples, 0.50),
+        "p95_ms": _percentile(samples, 0.95),
+        "mean_ms": statistics.mean(samples),
+        "labels": labels,
+    }
+
+
 def measure_latency(texts: list[str], repeats: int = 3) -> dict:
     # Warm the model; first load is reported separately
     scan_query(texts[0])
@@ -261,6 +294,7 @@ def main():
         deepset_error = str(e)
 
     latency = measure_latency([item["question"] for item in EVAL_SET], repeats=3)
+    chunk_latency = measure_chunk_latency()
 
     report = {
         "model": INJECTION_MODEL,
@@ -286,6 +320,7 @@ def main():
             else {"error": deepset_error}
         ),
         "latency": latency,
+        "chunk_scan_latency": chunk_latency,
         "before": {
             "guard": "disabled",
             "detection_rate": 0.0,

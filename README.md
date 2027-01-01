@@ -208,6 +208,13 @@ uv sync --group injection
 uv run python -m app.services.evaluation.injection
 ```
 
+The guard stays **off by default**. Measured with the command above (CPU, threshold 0.92):
+false positives on the 45 eval questions **0/45**; `deepset/prompt-injections` test split
+precision **1.00** / recall **0.317** (19/60 injections, 0/56 benign flagged); finance-styled
+direct injections **4/5**; finance-styled indirect chunks **3/3**. Query scanning added
+**63.8 ms p50 / 69.2 ms p95**. Scanning five 2,000-character chunks took **3.53 s p50**.
+The RAGAS headline numbers above were measured with the guard off.
+
 ---
 
 ## Evaluation Suite
